@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a problem with the Linux v1 release
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please include hardware/session details.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the issue and expected behavior.
+      placeholder: The keyboard did not change to blue when another user logged in...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution / desktop
+      placeholder: Arch Linux, Omarchy/Hyprland
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Keyboard / laptop model
+      placeholder: ASUS ROG Zephyrus ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Output of `journalctl -u security-kbd-asus.service -n 100 --no-pager`
+      render: shell
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: Contents of `/etc/security-kbd-asus/kbd-color.conf` (remove secrets if any)
+      render: ini

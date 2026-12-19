@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Security-Kbd-Asus
+Comment=Control the Security-Kbd-Asus keyboard security color indicator
+Exec=/usr/bin/env python3 /usr/local/share/security-kbd-asus/security-kbd-asus-gui.py
+Icon=input-keyboard
+Terminal=false
+Categories=Settings;Utility;
+StartupNotify=true

@@ -1,0 +1,40 @@
+# Security-Kbd-Asus keyboard security color indicator configuration
+#
+# Color format: cmd mode red green blue speed
+#   mode 0 = static, speed 0 = no animation
+# Current daemon uses static RGB values (mode 1 written at runtime).
+# Timings are in seconds.
+
+# State colors
+normal=1 0 40 220 40 0
+elevated=1 0 220 40 40 0
+flash=1 0 255 150 20 0
+locked=1 0 0 0 0 0
+other_user=1 0 40 120 255 0
+
+# Timing / behavior
+poll=1.0
+fade_seconds=15.0
+flash_seconds=1.0
+step_seconds=0.2
+lock_poll_seconds=1.0
+other_user_poll_seconds=2.0
+
+# Desktop identity for Omarchy lock checks
+primary_user=desktopuser
+primary_uid=1000
+wayland_display=wayland-1
+display=:0
+
+# Optional network control listener
+# Keep 127.0.0.1 unless you intentionally need remote access.
+listen_enabled=0
+listen_protocol=udp
+listen_port=7777
+listen_addr=127.0.0.1
+
+# Commands:
+#   COLOR R G B [seconds]
+#   STATE normal|elevated|flash|locked|other_user [seconds]
+#   STATUS
+#   RELOAD

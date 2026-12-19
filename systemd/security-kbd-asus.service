@@ -1,0 +1,15 @@
+[Unit]
+Description=Security-Kbd-Asus keyboard security color indicator
+Documentation=https://github.com/milaildoesntcode/Security-Kbd-Asus
+After=systemd-logind.service
+Wants=systemd-logind.service
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/security-kbd-asus
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
