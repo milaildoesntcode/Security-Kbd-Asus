@@ -12,9 +12,9 @@ Scope:
 
 ## v1.x — Linux hardening
 
-- Better primary-user detection at install time
+- Authentication for the control port (it currently has none and relies on staying on `127.0.0.1`)
+- Detect elevation through `su`, `pkexec`, `doas` and `run0` (only `sudo` is watched today)
 - Optional OpenRGB backend for external RGB keyboards
-- Improved admin/sudo detection without hardcoded shell assumptions
 - Config validation command (`security-kbd-asus --check`)
 - GUI launch wrapper for systems without PyGObject installed globally
 - Packaging: AUR/PKGBUILD, .desktop icon, screenshots
