@@ -15,6 +15,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 [[ -f "$GUI_SRC" ]] || { echo "Missing $GUI_SRC" >&2; exit 1; }
+[[ -f "$DESKTOP_SRC" ]] || { echo "Missing $DESKTOP_SRC" >&2; exit 1; }
 install -d -m 0755 "$INSTALL_DIR"
 install -m 0755 "$GUI_SRC" "$INSTALL_DIR/security-kbd-asus-gui.py"
 install -m 0644 "$DESKTOP_SRC" "$DESKTOP_DST"

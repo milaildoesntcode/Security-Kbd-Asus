@@ -1,0 +1,11 @@
+# Store and check out text files with LF line endings on every platform.
+# The shell scripts, the Python programs, the systemd unit, the desktop entry
+# and the config template are copied to Linux systems as they are, and CRLF
+# line endings break them (for example "bash\r" or "python3\r" in a shebang).
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.py text eol=lf
+*.service text eol=lf
+*.desktop text eol=lf
+*.conf.example text eol=lf
