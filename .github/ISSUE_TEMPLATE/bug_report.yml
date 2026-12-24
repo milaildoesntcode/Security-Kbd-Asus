@@ -33,7 +33,7 @@ body:
     id: hardware
     attributes:
       label: Keyboard / laptop model
-      placeholder: ASUS TUF Gaming A15 FA507NV
+      placeholder: ASUS ROG Zephyrus ...
     validations:
       required: true
   - type: textarea

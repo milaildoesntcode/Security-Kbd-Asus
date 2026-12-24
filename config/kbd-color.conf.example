@@ -1,12 +1,8 @@
 # Security-Kbd-Asus keyboard security color indicator configuration
 #
-# One key=value per line. Lines starting with # are comments.
-#
 # Color format: cmd mode red green blue speed
-#   Only red, green and blue (0-255 each) are used.
-#   cmd, mode and speed are accepted so that older configs keep loading, but
-#   they are ignored: the daemon always writes a static color, and bios_save
-#   (below) decides whether the write is also saved to the BIOS.
+#   mode 0 = static, speed 0 = no animation
+# Current daemon uses static RGB values (mode 1 written at runtime).
 # Timings are in seconds.
 
 # State colors
@@ -15,14 +11,6 @@ elevated=1 0 220 40 40 0
 flash=1 0 255 150 20 0
 locked=1 0 0 0 0 0
 other_user=1 0 40 120 255 0
-# Written when the daemon exits. White by default, deliberately not the green "normal" color, so a stopped daemon never looks like "all clear".
-stopped=1 0 255 255 255 0
-
-# Hardware writes
-# 0 = set the color only (default). 1 = also save it to the BIOS on every write; only for hardware where set-only writes do not take effect.
-bios_save=0
-# 0 = never touch the backlight brightness (default). 1 = when writing a non-black color while brightness is 0, raise brightness to 1.
-wake_backlight=0
 
 # Timing / behavior
 poll=1.0
@@ -37,22 +25,16 @@ primary_user=desktopuser
 primary_uid=1000
 wayland_display=wayland-1
 display=:0
-# Path to the omarchy-shell binary. Empty = auto-detect.
-omarchy_shell=
 
-# Optional network control listener (udp, tcp or http)
-# The control port has no authentication. Keep 127.0.0.1 unless you intentionally need remote access.
-# Changes to these four keys take effect after a service restart; RELOAD does not re-bind the listener.
+# Optional network control listener
+# Keep 127.0.0.1 unless you intentionally need remote access.
 listen_enabled=0
 listen_protocol=udp
 listen_port=7777
 listen_addr=127.0.0.1
 
-# Commands (UDP datagram or TCP line; HTTP endpoints are in docs/PROTOCOL.md):
+# Commands:
 #   COLOR R G B [seconds]
-#   STATE normal|elevated|flash|locked|other_user|stopped [seconds]
-#   CLEAR
-#   RELOAD
+#   STATE normal|elevated|flash|locked|other_user [seconds]
 #   STATUS
-# COLOR and STATE set a manual override. It is only shown while no security
-# state (locked, elevated, flash, other_user) is active.
+#   RELOAD

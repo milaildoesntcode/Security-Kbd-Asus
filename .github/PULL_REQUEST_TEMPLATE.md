@@ -14,7 +14,7 @@ Describe the change and why it is needed.
 Describe how you tested the change.
 
 - [ ] `python3 -m py_compile daemons/security-kbd-asus.py gui/security-kbd-asus-gui.py`
-- [ ] `for f in scripts/*.sh; do bash -n "$f"; done` (`bash -n scripts/*.sh` would only check the first file)
+- [ ] `bash -n scripts/*.sh`
 - [ ] Manual service/GUI test on ASUS hardware (if applicable)
 
 ## Checklist

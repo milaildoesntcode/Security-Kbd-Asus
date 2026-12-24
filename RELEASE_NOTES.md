@@ -28,13 +28,13 @@ individual human is credited with doing the work. Released under
 ## Notes
 
 - Linux only in this release.
-- Requires an ASUS keyboard exposing `/sys/class/leds/asus::kbd_backlight/kbd_rgb_mode` (mainly TUF Gaming models).
+- Requires an ASUS keyboard exposing `/sys/class/leds/asus::kbd_backlight`.
 - Network listener is disabled by default and should stay bound to `127.0.0.1`.
-- Existing configs are left untouched by `scripts/install.sh`.
+- Existing configs are backed up by `scripts/install.sh`.
 
 ## Upgrade from earlier local/dev setup
 
 1. Pull or download the release.
-2. Run `sudo bash scripts/install.sh`; your existing config is kept as it is.
+2. Run `sudo bash scripts/install.sh`; your existing config is backed up.
 3. Run `sudo bash scripts/install-gui.sh`.
 4. Use the GUI **Reload** button to import current config values, then **Save & Apply**.
