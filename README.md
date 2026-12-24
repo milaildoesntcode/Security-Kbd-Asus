@@ -3,6 +3,8 @@
 ![100% Vibe Coded](https://img.shields.io/badge/100%25-Vibe%20Coded-7c3aed.svg)
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)
 
+> **Current status (2026-12-24):** The active/deployed version is **v1.0.0** (`241f0d7`, tag `v1.0.0`). PR #3 (`41bfd32`) was installed, tested, and rejected after an end-to-end failure in sudo event detection; it has been reverted on `master` in commit `d1d3cb2`. See [docs/STATUS.md](docs/STATUS.md) and the full [test report](docs/TEST_REPORT.md).
+
 A Linux utility that changes the built-in ASUS keyboard backlight color in response to
 security/session events, with an optional local network control API and a GTK GUI.
 
