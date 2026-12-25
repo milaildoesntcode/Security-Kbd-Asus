@@ -45,7 +45,9 @@ fi
 
 install -m 0644 "$SERVICE_SRC" "$SERVICE_DST"
 systemctl daemon-reload
-systemctl enable --now security-kbd-asus.service
+systemctl enable security-kbd-asus.service
+# "enable --now" would leave an already running old daemon in place on upgrade.
+systemctl restart security-kbd-asus.service
 
 echo
 echo "Installed security-kbd-asus."

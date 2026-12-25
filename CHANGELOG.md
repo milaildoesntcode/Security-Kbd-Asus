@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- `degraded` state (purple by default): shown instead of green when sudo events may be getting lost, because the journal cannot be read or journald is dropping messages from a login session. `STATUS` reports it as `degraded` and `degraded_reason`
+- The daemon checks every 30 seconds that it can read back a message it logged, and restarts its journal reader if it cannot
+
+### Fixed
+
+- `elevated` is held for any root shell started with sudo (`sudo -i`, `sudo -s`, `sudo bash`, ...), not only `sudo su`
+- Colors are no longer saved to the BIOS on every write (dozens of times per fade)
+- `STATUS` is valid JSON during an override without a time limit (`override_remaining` is `null` instead of `Infinity`)
+- `RELOAD` clears a manual override, as documented
+- `scripts/install.sh` restarts the service, so an upgrade runs the new daemon
+
 ## [1.0.0] - 2026-12-19
 
 ### Added

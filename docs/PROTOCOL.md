@@ -37,7 +37,7 @@ STATE <name> [seconds]
 `name` must be one of:
 
 ```text
-normal elevated flash locked other_user
+normal elevated flash locked other_user degraded
 ```
 
 Example:
@@ -53,6 +53,10 @@ STATUS
 ```
 
 Returns `OK` followed by compact JSON.
+
+- `override_remaining` is `null` for an override without a time limit.
+- `degraded` is `true` while sudo events may be getting lost; `degraded_reason` is then
+  `"journal not readable"` or `"journal dropping messages"`, otherwise `null`.
 
 ### Reload config / clear override
 
