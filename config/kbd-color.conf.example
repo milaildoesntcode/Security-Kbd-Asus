@@ -11,6 +11,8 @@ elevated=1 0 220 40 40 0
 flash=1 0 255 150 20 0
 locked=1 0 0 0 0 0
 other_user=1 0 40 120 255 0
+# Shown instead of green when sudo events may be getting lost
+degraded=1 0 180 0 255 0
 
 # Timing / behavior
 poll=1.0
@@ -35,6 +37,6 @@ listen_addr=127.0.0.1
 
 # Commands:
 #   COLOR R G B [seconds]
-#   STATE normal|elevated|flash|locked|other_user [seconds]
+#   STATE normal|elevated|flash|locked|other_user|degraded [seconds]
 #   STATUS
 #   RELOAD

@@ -25,6 +25,7 @@ DEFAULTS = {
     "flash": "1 0 255 150 20 0",
     "locked": "1 0 0 0 0 0",
     "other_user": "1 0 40 120 255 0",
+    "degraded": "1 0 180 0 255 0",
     "poll": "1.0",
     "fade_seconds": "15.0",
     "flash_seconds": "1.0",
@@ -41,13 +42,14 @@ DEFAULTS = {
     "listen_addr": "127.0.0.1",
 }
 
-STATE_KEYS = ["normal", "elevated", "flash", "locked", "other_user"]
+STATE_KEYS = ["normal", "elevated", "flash", "locked", "other_user", "degraded"]
 STATE_META = {
     "normal": ("Normal", "When no special security state is active.", "Default: green"),
-    "elevated": ("Elevated / sudo shell", "When an elevated shell is active (e.g. `sudo su`).", "Default: red"),
+    "elevated": ("Elevated / sudo shell", "When a root shell started with sudo is open (sudo su, sudo -i, sudo bash, ...).", "Default: red"),
     "flash": ("Sudo command flash", "Brief flash when a single sudo command runs.", "Default: orange"),
     "locked": ("Session locked", "When the desktop/session is locked.", "Default: off/black"),
     "other_user": ("Another user logged in", "When a different user has an active login session on this machine.", "Default: blue"),
+    "degraded": ("Sudo events may be lost", "When the daemon cannot rely on the system log to see sudo, so green would be misleading.", "Default: purple"),
 }
 
 UI_CSS = """
@@ -325,7 +327,7 @@ def rgb_to_field(r, g, b):
 
 def format_conf(data):
     order = [
-        "normal", "elevated", "flash", "locked", "other_user",
+        "normal", "elevated", "flash", "locked", "other_user", "degraded",
         "poll", "fade_seconds", "flash_seconds", "step_seconds", "lock_poll_seconds", "other_user_poll_seconds",
         "primary_user", "primary_uid", "wayland_display", "display",
         "listen_enabled", "listen_protocol", "listen_port", "listen_addr",
@@ -342,7 +344,7 @@ def format_conf(data):
         "#   listen_protocol=udp|tcp|http",
         "#   listen_port=7777",
         "#   listen_addr=127.0.0.1   (recommended)",
-        "# Commands: COLOR R G B [seconds] | STATE normal|elevated|flash|locked|other_user [seconds] | STATUS | RELOAD",
+        "# Commands: COLOR R G B [seconds] | STATE normal|elevated|flash|locked|other_user|degraded [seconds] | STATUS | RELOAD",
         "# Desktop identity used for Omarchy lock checks (adjust if needed):",
         "#   primary_user=desktopuser",
         "#   primary_uid=1000",
@@ -716,6 +718,7 @@ class KbdColorGui(Gtk.Window):
         add_btn("Preview flash", lambda *_: self._send_command("STATE flash 5"))
         add_btn("Preview locked", lambda *_: self._send_command("STATE locked 5"))
         add_btn("Preview other user", lambda *_: self._send_command("STATE other_user 5"))
+        add_btn("Preview degraded", lambda *_: self._send_command("STATE degraded 5"))
         add_btn("Clear override / Reload", self.on_send_reload, "Tell daemon to reload config and clear temporary override")
 
         grid.attach(self._label("Service status", True), 0, 3, 1, 1)
@@ -731,11 +734,12 @@ class KbdColorGui(Gtk.Window):
         help_lbl.set_line_wrap(True)
         help_lbl.set_markup(
             "<small>"
-            "<b>Priority (highest wins):</b> manual override/test → locked → elevated sudo shell → sudo flash → other user logged in → normal.\n"
+            "<b>Priority (highest wins):</b> manual override/test → locked → elevated sudo shell → sudo flash → other user logged in → degraded → normal.\n"
             "<b>Locked:</b> desktop/session lock detected (logind/Omarchy lock).\n"
-            "<b>Elevated:</b> an interactive sudo shell like <tt>sudo su</tt> is active.\n"
+            "<b>Elevated:</b> a root shell started with sudo is open (<tt>sudo su</tt>, <tt>sudo -i</tt>, <tt>sudo bash</tt>, ...).\n"
             "<b>Flash:</b> a one-off sudo command was detected; it fades back after the flash/fade timings.\n"
             "<b>Other user:</b> another non-root user session is active (local/remote login). Default is blue.\n"
+            "<b>Degraded:</b> sudo events may be getting lost (system log unreadable or dropping messages), so green cannot be trusted. Default is purple.\n"
             "<b>Apply:</b> saving writes <tt>/etc/security-kbd-asus/kbd-color.conf</tt>. Restarting the service makes the daemon read the new settings."
             "</small>"
         )

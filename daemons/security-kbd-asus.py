@@ -4,14 +4,20 @@
 """Internal (built-in) keyboard RGB security indicator.
 
 States (only the built-in ASUS keyboard backlight is ever written):
-  elevated - `sudo su` / `sudo su -` is still open (red)
+  elevated - a root shell started with sudo is still open (red):
+             `sudo su`, `sudo -i`, `sudo -s`, `sudo bash`, ...
   flash    - a single sudo command just ran (orange, briefly)
   fade     - smooth transition from red/orange back to green
   locked   - the desktop session is locked (off)
   other_user - another user is logged in (blue by default)
+  degraded - sudo events may be getting lost, so green cannot be trusted (purple)
 
 Sudo events come from journald and are matched for any user with a terminal;
-the session-close event of a `sudo su` shell ends its red state.
+the session-close event of a root shell ends its red state.
+
+The daemon checks that it can still see those events: it regularly logs a probe
+message and expects to read it back, and it watches for journald's own notice
+that it is dropping messages from a login session (sudo's included).
 Colors live in /etc/security-kbd-asus/kbd-color.conf.
 
 Optional network control (for GUI / integrations):
@@ -22,7 +28,7 @@ Optional network control (for GUI / integrations):
 
 Commands:
   UDP/TCP line: COLOR R G B [seconds]
-                STATE normal|elevated|flash|locked|other_user [seconds]
+                STATE normal|elevated|flash|locked|other_user|degraded [seconds]
                 RELOAD
                 STATUS
   HTTP: GET /status
@@ -33,6 +39,7 @@ Commands:
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import subprocess
@@ -61,6 +68,7 @@ DEFAULTS = {
     "flash": "1 0 255 150 20 0",     # static orange
     "locked": "1 0 0 0 0 0",         # static black/off
     "other_user": "1 0 40 120 255 0", # static blue when another user is logged in
+    "degraded": "1 0 180 0 255 0",   # static purple when sudo events may be lost
     "poll": "1.0",
     "fade_seconds": "15.0",
     "flash_seconds": "1.0",
@@ -96,7 +104,32 @@ last_status = {"state": "normal", "rgb": [40, 220, 40], "locked": False, "elevat
 
 LINE_RE = re.compile(r"\bsudo\[(\d+)\]:\s*(.*)$")
 CMD_RE = re.compile(r"^\s*\S+\s*:\s*TTY=(\S+)\s*;.*\bCOMMAND=(.*)$")
-CLOSE_RE = re.compile(r"^pam_unix\(sudo:session\): session closed for user ")
+# `sudo -i` uses the PAM service "sudo-i" on some distributions.
+CLOSE_RE = re.compile(r"^pam_unix\(sudo(?:-i)?:session\): session closed for user ")
+
+# `sudo <one of these>` opens a root shell. `sudo -i` and `sudo -s` are logged
+# with the shell they start, so they are covered as well.
+ROOT_SHELLS = frozenset((
+    "su", "bash", "sh", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh",
+    "nu", "xonsh", "elvish", "pwsh",
+))
+
+# Checking that sudo events still arrive (see watch_sudo_events).
+JOURNAL_SOCKET = "/run/systemd/journal/socket"
+PROBE_ID = "security-kbd-asus-probe"
+PROBE_SECONDS = 30.0        # time between two checks
+PROBE_DEADLINE = 10.0       # a probe not read back by then counts as lost
+DROPPED_HOLD_SECONDS = 90.0 # journald repeats its notice about every 30 s
+JOURNAL_DROPPED_ID = "a596d6fe7bfa4994828e72309e95d61e"  # SD_MESSAGE_JOURNAL_DROPPED
+PROBE_RE = re.compile(r"\b" + PROBE_ID + r"(?:\[\d+\])?: ([0-9a-f]+)$")
+# journald limits messages per unit, and sudo run in a terminal belongs to one
+# of these. Noise from any other unit cannot push sudo's messages out.
+DROPPED_RE = re.compile(
+    r"\bSuppressed \d+ messages from (user@\d+\.service|session-\S+\.scope)")
+
+probe_token = None          # probe that has not been read back yet
+probe_lost = False
+dropped_until = 0.0
 
 
 def clamp_byte(v):
@@ -127,7 +160,7 @@ def load_config():
                     values[key] = val.strip()
     except OSError:
         pass
-    for name in ("normal", "elevated", "flash", "locked", "other_user"):
+    for name in ("normal", "elevated", "flash", "locked", "other_user", "degraded"):
         try:
             parts = [int(x) for x in values.get(name, DEFAULTS[name]).split()]
             if len(parts) != 6:
@@ -177,7 +210,9 @@ def load_config():
 
 
 def write_rgb(rgb):
-    value = "1 0 %d %d %d 0\n" % rgb
+    # First field: 0 = set the color, 1 = also save it to the BIOS. A fade is
+    # dozens of writes, so never save.
+    value = "0 0 %d %d %d 0\n" % rgb
     try:
         with open(MODE_FILE, "w", encoding="ascii") as f:
             f.write(value)
@@ -295,7 +330,7 @@ def is_interactive(tty):
 
 def is_privileged_shell(command):
     fields = command.split()
-    return bool(fields) and os.path.basename(fields[0]) == "su"
+    return bool(fields) and os.path.basename(fields[0]) in ROOT_SHELLS
 
 
 def handle_sudo_line(line):
@@ -314,7 +349,7 @@ def handle_sudo_line(line):
         now = time.monotonic()
         with state_lock:
             if is_privileged_shell(command):
-                # sudo su / sudo su -: stay red until its session closes.
+                # Root shell: stay red until its session closes.
                 shell_pids.add(pid)
                 fade_from = None
                 flash_until = 0.0
@@ -335,21 +370,116 @@ def handle_sudo_line(line):
                     flash_until = 0.0
 
 
+def handle_journal_line(line):
+    """Sort one line of the follower: sudo message, probe or dropped notice."""
+    global probe_token, dropped_until
+    if LINE_RE.search(line):
+        handle_sudo_line(line)
+        return
+    match = PROBE_RE.search(line)
+    if match:
+        with state_lock:
+            if match.group(1) == probe_token:
+                probe_token = None
+        return
+    match = DROPPED_RE.search(line)
+    if match:
+        now = time.monotonic()
+        with state_lock:
+            is_new = now >= dropped_until
+            dropped_until = now + DROPPED_HOLD_SECONDS
+        if is_new:
+            print("security-kbd-asus: journald is dropping messages from %s; "
+                  "sudo events may be missed" % match.group(1), file=sys.stderr, flush=True)
+
+
+def degraded_reason(now):
+    """Why sudo events may be getting lost, or None. Caller holds state_lock."""
+    if probe_lost:
+        return "journal not readable"
+    if now < dropped_until:
+        return "journal dropping messages"
+    return None
+
+
+def send_probe(token):
+    """Log a probe message through journald's native socket."""
+    # Same priority as sudo's own command messages (notice), so a journal that
+    # is configured to discard those discards the probe too.
+    data = "SYSLOG_IDENTIFIER=%s\nPRIORITY=5\nMESSAGE=%s\n" % (PROBE_ID, token)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(1.0)
+            sock.sendto(data.encode("ascii"), JOURNAL_SOCKET)
+    except OSError:
+        pass  # not sent means not read back, which is what gets reported
+
+
+def check_sudo_events():
+    """Send one probe and wait for the follower to read it back."""
+    global probe_token, probe_lost
+    token = secrets.token_hex(8)
+    with state_lock:
+        probe_token = token
+    deadline = time.monotonic() + PROBE_DEADLINE
+    next_send = 0.0
+    seen = False
+    while not stopping and not seen and time.monotonic() < deadline:
+        # Repeated, because the follower may only just be (re)starting.
+        if time.monotonic() >= next_send:
+            send_probe(token)
+            next_send = time.monotonic() + 2.0
+        time.sleep(0.1)
+        with state_lock:
+            seen = probe_token is None
+    if stopping:
+        return True
+    with state_lock:
+        changed = probe_lost == seen
+        probe_lost = not seen
+    if changed and seen:
+        print("security-kbd-asus: sudo events are visible again", flush=True)
+    elif changed:
+        print("security-kbd-asus: cannot read back a test message from the journal; "
+              "sudo events may be missed", file=sys.stderr, flush=True)
+    return seen
+
+
+def watch_sudo_events():
+    """Never show green while the sudo event stream is broken."""
+    while not stopping:
+        if check_sudo_events():
+            time.sleep(PROBE_SECONDS)
+            continue
+        # A follower that is stuck does not recover by itself: replace it.
+        proc = journal_proc
+        if proc is not None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        time.sleep(2)
+
+
 def follow_sudo_events():
     global journal_proc
-    cmd = ["/usr/bin/journalctl", "-f", "-n", "0", "-t", "sudo",
-           "--no-pager", "-o", "short"]
+    # "+" is journalctl's OR between groups of matches.
+    cmd = ["/usr/bin/journalctl", "-f", "-n", "0", "--no-pager", "-o", "short",
+           "SYSLOG_IDENTIFIER=sudo",
+           "+", "SYSLOG_IDENTIFIER=" + PROBE_ID, "_UID=0",
+           "+", "_TRANSPORT=driver", "MESSAGE_ID=" + JOURNAL_DROPPED_ID]
     while not stopping:
         try:
             proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, encoding="utf-8", errors="replace",
             )
         except OSError:
             time.sleep(2)
             continue
         journal_proc = proc
         for line in proc.stdout:
-            handle_sudo_line(line.rstrip("\n"))
+            handle_journal_line(line.rstrip("\n"))
         proc.wait()
         journal_proc = None
         if not stopping:
@@ -390,10 +520,15 @@ def apply_command(cmd):
         with state_lock:
             st = dict(last_status)
             st["override_active"] = bool(override_until and now < override_until)
-            st["override_remaining"] = max(0.0, override_until - now) if override_until else 0.0
+            # null = no time limit; JSON has no Infinity.
+            st["override_remaining"] = (
+                None if override_until == float("inf") else max(0.0, override_until - now))
         return "OK " + json.dumps(st, separators=(",", ":"))
     if op == "RELOAD":
         load_config()
+        with state_lock:
+            override_rgb = None
+            override_until = 0.0
         return "OK reloaded"
     if op == "COLOR" and len(parts) >= 4:
         try:
@@ -579,6 +714,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     threading.Thread(target=follow_sudo_events, daemon=True).start()
+    threading.Thread(target=watch_sudo_events, daemon=True).start()
     threading.Thread(target=follow_lock_state, daemon=True).start()
     threading.Thread(target=follow_other_users, daemon=True).start()
     start_control_listener()
@@ -593,6 +729,7 @@ def main():
             fd_start = fade_start
             ov_rgb = override_rgb
             ov_until = override_until
+            degraded = degraded_reason(now)
 
         if ov_until and now >= ov_until:
             with state_lock:
@@ -617,6 +754,10 @@ def main():
         elif cached_other_user:
             rgb = COLORS["other_user"]
             label = "other_user"
+        elif degraded:
+            # Instead of fade/normal: green would claim that all is clear.
+            rgb = COLORS["degraded"]
+            label = "degraded"
         elif fd_from is not None:
             fading = True
             fade_seconds = max(0.001, float(CONFIG.get("fade_seconds", 15.0)))
@@ -647,6 +788,8 @@ def main():
                 "elevated": bool(shell_active),
                 "other_user": bool(cached_other_user),
                 "other_users": list(cached_other_users),
+                "degraded": bool(degraded),
+                "degraded_reason": degraded,
                 "fade_seconds": CONFIG.get("fade_seconds"),
                 "flash_seconds": CONFIG.get("flash_seconds"),
                 "poll": CONFIG.get("poll"),

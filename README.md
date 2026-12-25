@@ -20,10 +20,11 @@ sysfs, systemd journald/logind, and Omarchy/GTK desktop sessions.
 
 - Security-state colors:
   - `normal` — idle/default state
-  - `elevated` — interactive `sudo su` shell active
+  - `elevated` — a root shell started with sudo is open (`sudo su`, `sudo -i`, `sudo bash`, ...)
   - `flash` — single sudo command just ran
   - `locked` — desktop/session locked
   - `other_user` — another non-root user has an active login session
+  - `degraded` — sudo events may be getting lost, so green cannot be trusted
 - Smooth fade back from elevated/flash states to normal
 - Configurable colors and timings
 - Optional network control listener:
@@ -76,7 +77,7 @@ python3 gui/security-kbd-asus-gui.py
 The GUI uses tabs so configuration stays separate from testing:
 
 - **Configuration** — every config option:
-  - all five state colors
+  - all six state colors
   - every timing/behavior option
   - desktop identity used for lock detection
   - network listener settings
@@ -116,7 +117,22 @@ Highest priority wins:
 3. elevated sudo shell
 4. sudo flash
 5. other user logged in
-6. normal
+6. degraded
+7. normal
+
+### When the keyboard is purple (`degraded`)
+
+Sudo activity is read from the systemd journal. If the daemon cannot rely on it, it
+shows `degraded` instead of green. `journalctl -u security-kbd-asus.service` says which
+of the two causes it is:
+
+- **Dropping messages:** something in a login session logs so much that journald discards
+  messages from that session, which can include sudo's. Quiet the noisy program, e.g. a
+  container started with `podman run --log-driver=none`. The warning ends about 90 seconds
+  after journald last reported dropped messages.
+- **Test message not read back:** every 30 seconds the daemon logs one short message
+  (`security-kbd-asus-probe`) and expects to read it back within 10 seconds. If that
+  fails it restarts its journal reader and tries again.
 
 ## Network control
 
